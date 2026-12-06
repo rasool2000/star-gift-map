@@ -1,0 +1,11 @@
+[
+  { "id": 2, "name": "Luna", "owner": "Ahmed", "message": "To the moon and back", "x": 1800, "y": 2200, "size": 7, "color": "#4488ff", "tier": "blue_giant" },
+  { "id": 3, "name": "Celestia", "owner": "Sara", "message": "Forever in the stars", "x": 2300, "y": 2300, "size": 8, "color": "#ffd700", "tier": "legendary" },
+  { "id": 4, "name": "Nova", "owner": "Ali", "message": "شمس حياتي", "x": 1700, "y": 1800, "size": 4, "color": "#00f3ff", "tier": "standard" },
+  { "id": 5, "name": "Aether", "owner": "Noor", "message": "My guiding star", "x": 2400, "y": 1900, "size": 5, "color": "#00f3ff", "tier": "standard" },
+  { "id": 6, "name": "زهرة", "owner": "Layla", "message": "نجمتي الجميلة", "x": 2600, "y": 2100, "size": 6, "color": "#4488ff", "tier": "blue_giant" },
+  { "id": 7, "name": "Phoenix", "owner": "Omar", "message": "Rising from the ashes", "x": 1600, "y": 2350, "size": 8, "color": "#ffd700", "tier": "legendary" },
+  { "id": 8, "name": "سما", "owner": "Hana", "message": "بلغت النجوم", "x": 2200, "y": 1700, "size": 5, "color": "#00f3ff", "tier": "standard" },
+  { "id": 9, "name": "أوريون", "owner": "Zaid", "message": "نجم يضيء دربك دائماً", "x": 2400, "y": 2200, "size": 6, "color": "#4488ff", "tier": "blue_giant" },
+  { "id": 10, "name": "أورورا", "owner": "Mona", "message": "فجر جديد يملأ حياتك أملاً", "x": 1800, "y": 1700, "size": 8, "color": "#ffd700", "tier": "legendary" }
+]

@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Star Gift Map — خريطة النجوم</title>
+  <meta name="description" content="Star Gift Map — خريطة نجوم تفاعلية فضائية ثلاثية الأبعاد. كل نجمة هدية مدفوعة لها صاحبها ورسالته الخاصة." />
+  <meta property="og:title" content="Star Gift Map — خريطة النجوم" />
+  <meta property="og:description" content="اكتشف النجوم المهداة في الكون الرقمي ثلاثي الأبعاد" />
+  <meta property="og:type" content="website" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&family=Rajdhani:wght@300;400;500;600&family=Cairo:wght@300;400;600;700&display=swap" rel="stylesheet" />
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" defer></script>
+
+  <link rel="stylesheet" href="style.css" />
+  <script type="module" src="script.js"></script>
+</head>
+<body>
+
+  <!-- Loading Screen -->
+  <div id="loading-screen">
+    <div class="loading-ring"></div>
+    <div class="loading-text">Loading Universe...</div>
+    <div class="loading-sub">جاري تحميل الكون ثلاثي الأبعاد</div>
+  </div>
+
+  <!-- Welcome Screen (first visit) -->
+  <div id="welcome-screen" style="display:none;">
+    <div class="welcome-box">
+      <div class="welcome-glow"></div>
+      <div class="welcome-brand">✦ STAR GIFT MAP ✦</div>
+      <h1 class="welcome-title">خريطة النجوم</h1>
+      <p class="welcome-subtitle">A 3D Digital Universe of Gift Stars</p>
+      <p class="welcome-desc">
+        كل نجمة في هذا الكون تمثل هدية مدفوعة بقصة وصاحب.<br/>
+        اسحب للدوران، قرّب المشهد، واستكشف النجوم حول القمر.
+      </p>
+      <p class="welcome-desc-en">Every star is a real gift — with a name, a message, and an orbit in 3D space.</p>
+      <button id="welcome-btn" type="button" class="btn-primary">✦ ابدأ الاستكشاف</button>
+    </div>
+  </div>
+
+  <!-- HUD Header -->
+  <header id="hud-header">
+    <div class="hud-left">
+      <div class="brand-name">✦ STAR GIFT MAP</div>
+      <div class="star-counter">
+        <span class="counter-label">ACTIVE STARS</span>
+        <span id="star-count" class="counter-value">0</span>
+      </div>
+    </div>
+    <div class="hud-right">
+      <div class="search-wrapper">
+        <input id="search-input" type="text" placeholder="ابحث عن نجمة أو ID..." autocomplete="off" />
+        <button id="scan-btn" type="button" class="btn-hud" title="SCAN">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          SCAN
+        </button>
+      </div>
+      <button id="reset-view-btn" type="button" class="btn-hud btn-icon" title="العودة للقمر" aria-label="العودة للقمر">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2m-4.93-7.07-1.41 1.41M6.34 17.66l-1.41 1.41m0-14.14 1.41 1.41m11.32 11.32 1.41 1.41"/></svg>
+      </button>
+      <button id="qr-btn" type="button" class="btn-hud btn-qr" title="QR Code">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="3" height="3"/><rect x="18" y="14" width="3" height="3"/><rect x="14" y="18" width="3" height="3"/><rect x="18" y="18" width="3" height="3"/></svg>
+        QR
+      </button>
+    </div>
+  </header>
+
+  <!-- Search Notification -->
+  <div id="search-notify" class="search-notify"></div>
+
+  <!-- 3D WebGL Scene & Projected Labels -->
+  <canvas id="scene-canvas" aria-label="خريطة النجوم ثلاثية الأبعاد"></canvas>
+  <div id="labels-layer" aria-hidden="true"></div>
+  <div class="controls-hint" id="controls-hint">اسحب للدوران • التمرير للتقريب • انقر على أي نجمة</div>
+
+  <!-- Star Modal -->
+  <div id="star-modal" class="modal-overlay" role="dialog" aria-modal="true" style="display:none;">
+    <div class="modal-box">
+      <button type="button" class="modal-close" id="modal-close" aria-label="إغلاق">✕</button>
+      <div class="modal-glow"></div>
+      <div class="modal-header">
+        <div class="modal-star-icon" id="modal-star-icon">✦</div>
+        <div>
+          <h2 class="modal-star-name" id="modal-star-name">—</h2>
+          <span class="modal-tier-badge" id="modal-tier-badge">Standard</span>
+        </div>
+      </div>
+      <div class="modal-details">
+        <div class="detail-row">
+          <span class="detail-label">STAR ID</span>
+          <span class="detail-value" id="modal-id">—</span>
+        </div>
+        <div class="detail-row">
+          <span class="detail-label">OWNER</span>
+          <span class="detail-value" id="modal-owner">—</span>
+        </div>
+        <div class="detail-row detail-message">
+          <span class="detail-label">MESSAGE</span>
+          <span class="detail-value" id="modal-message">—</span>
+        </div>
+      </div>
+      <div class="modal-qr">
+        <div id="qr-container"></div>
+        <div class="qr-label">Scan to share</div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn-share btn-whatsapp" id="share-whatsapp">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/><path d="M11.985 0C5.373 0 0 5.373 0 12c0 2.109.553 4.09 1.522 5.815L0 24l6.335-1.652C8.025 23.28 9.97 24 11.985 24 18.627 24 24 18.627 24 12S18.627 0 11.985 0z"/></svg>
+          WhatsApp
+        </button>
+        <button type="button" class="btn-share btn-instagram" id="share-instagram">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><path fill="white" d="M12 7a5 5 0 100 10A5 5 0 0012 7zm0 8a3 3 0 110-6 3 3 0 010 6z"/><circle cx="17.5" cy="6.5" r="1.5" fill="white"/></svg>
+          Copy Link
+        </button>
+        <button type="button" class="btn-copy-link" id="copy-star-link">⬡ COPY STAR LINK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- QR Modal -->
+  <div id="qr-modal" class="modal-overlay" role="dialog" aria-modal="true" style="display:none;">
+    <div class="modal-box modal-box-sm">
+      <button type="button" class="modal-close" id="qr-modal-close" aria-label="إغلاق">✕</button>
+      <h3 class="modal-subtitle">QR Code</h3>
+      <div id="qr-standalone-container"></div>
+      <p class="qr-modal-label">امسح للوصول إلى آخر نجمة بحثت عنها</p>
+    </div>
+  </div>
+
+  <!-- Copy Toast -->
+  <div id="copy-toast" class="copy-toast" role="status" aria-live="polite">✓ تم النسخ!</div>
+</body>
+</html>
