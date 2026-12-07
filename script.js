@@ -12,15 +12,15 @@ import { OutputPass }       from 'three/addons/postprocessing/OutputPass.js';
 // ── CONFIG ───────────────────────────────────
 const MOON_RADIUS        = 4.2;
 const DEFAULT_TARGET     = new THREE.Vector3(0, 0, 0);
-const MAX_SHOOTING_STARS = 8;
+const MAX_SHOOTING_STARS = 22;
 
 function getDefaultCameraPos() {
   const isPortraitPhone = window.innerWidth < window.innerHeight && window.innerWidth <= 680;
   return new THREE.Vector3(0, 4.5, isPortraitPhone ? 30 : 24);
 }
 
-const TIER_NAMES  = { standard: 'Standard', blue_giant: 'Blue Giant', legendary: 'Legendary' };
-const TIER_COLORS = { standard: '#eef5ff',  blue_giant: '#9ec5ff',    legendary: '#ffe1a8'   };
+const TIER_NAMES  = { standard: 'نجمة قياسية', blue_giant: 'عملاق أزرق', legendary: 'نجمة أسطورية' };
+const TIER_COLORS = { standard: '#eef5ff',     blue_giant: '#9ec5ff',    legendary: '#ffe1a8'     };
 
 // ── STATE ────────────────────────────────────
 let starsData        = [];
@@ -28,39 +28,53 @@ let starEntries      = []; // { star, group, core, halo, ring, hitMesh, labelEl,
 let shootingStars    = [];
 let lastSearchedId   = null;
 let currentModalStar = null;
+let pendingGiftEntry = null;
 let hoveredEntry     = null;
 let pinnedEntry      = null;
 let urlParamsHandled = false;
 
-let audioCtx       = null;
-let audioUnlocked  = false;
-let notifyTimeout  = null;
-let toastTimeout   = null;
-let flyAnim        = null;
-let pointerDown    = null;
-let shootTimer     = 0;
-let nextShootDelay = 1.2;
+let tourActive       = false;
+let tourIndex        = 0;
+let tourTimer        = null;
+
+let audioCtx         = null;
+let audioUnlocked    = false;
+let ambientActive    = false;
+let userMutedAudio   = false;
+let ambientNodes     = null;
+let chimeTimer       = null;
+
+let notifyTimeout    = null;
+let toastTimeout     = null;
+let flyAnim          = null;
+let pointerDown      = null;
+let shootTimer       = 0;
+let nextShootDelay   = 0.3;
 
 // ── DOM REFS ─────────────────────────────────
-const canvas         = document.getElementById('scene-canvas');
-const labelsLayer    = document.getElementById('labels-layer');
-const loadingScreen  = document.getElementById('loading-screen');
-const welcomeScreen  = document.getElementById('welcome-screen');
-const welcomeBtn     = document.getElementById('welcome-btn');
-const searchInput    = document.getElementById('search-input');
-const scanBtn        = document.getElementById('scan-btn');
-const resetViewBtn   = document.getElementById('reset-view-btn');
-const qrBtn          = document.getElementById('qr-btn');
-const searchNotify   = document.getElementById('search-notify');
-const starCount      = document.getElementById('star-count');
-const starModal      = document.getElementById('star-modal');
-const modalClose     = document.getElementById('modal-close');
-const qrModal        = document.getElementById('qr-modal');
-const qrModalClose   = document.getElementById('qr-modal-close');
-const copyToast      = document.getElementById('copy-toast');
-const shareWhatsapp  = document.getElementById('share-whatsapp');
-const shareInstagram = document.getElementById('share-instagram');
-const copyStarLink   = document.getElementById('copy-star-link');
+const canvas           = document.getElementById('scene-canvas');
+const labelsLayer      = document.getElementById('labels-layer');
+const loadingScreen    = document.getElementById('loading-screen');
+const welcomeScreen    = document.getElementById('welcome-screen');
+const welcomeBtn       = document.getElementById('welcome-btn');
+const giftCover        = document.getElementById('gift-cover');
+const openGiftBtn      = document.getElementById('open-gift-btn');
+const searchInput      = document.getElementById('search-input');
+const scanBtn          = document.getElementById('scan-btn');
+const tourBtn          = document.getElementById('tour-btn');
+const audioBtn         = document.getElementById('audio-btn');
+const resetViewBtn     = document.getElementById('reset-view-btn');
+const qrBtn            = document.getElementById('qr-btn');
+const searchNotify     = document.getElementById('search-notify');
+const starCount        = document.getElementById('star-count');
+const starModal        = document.getElementById('star-modal');
+const modalClose       = document.getElementById('modal-close');
+const qrModal          = document.getElementById('qr-modal');
+const qrModalClose     = document.getElementById('qr-modal-close');
+const copyToast        = document.getElementById('copy-toast');
+const downloadStoryBtn = document.getElementById('download-story-btn');
+const shareWhatsapp    = document.getElementById('share-whatsapp');
+const copyStarLink     = document.getElementById('copy-star-link');
 
 // ── THREE.JS CORE ────────────────────────────
 const renderer = new THREE.WebGLRenderer({
@@ -100,6 +114,7 @@ controls.autoRotate      = true;
 controls.autoRotateSpeed = 0.25;
 
 controls.addEventListener('start', () => {
+  stopTour();
   flyAnim = null;
   controls.autoRotate = false;
 });
@@ -374,18 +389,18 @@ function spawnShootingStar() {
 
   const rng   = Math.random;
   const depth = 55 + rng() * 50;
-  const hSpan = (rng() - 0.5) * 95;
-  const vSpan = 12 + rng() * 34;
+  const hSpan = -15 + rng() * 115;
+  const vSpan = 14 + rng() * 42;
 
-  // Spawn across the camera's forward sky hemisphere so meteors stay visible at any orbit angle
+  // Spawn across upper-right sky and streak diagonally down-left regardless of orbit angle
   const start = controls.target.clone()
     .addScaledVector(camBack, -depth)
     .addScaledVector(camRight, hSpan)
     .addScaledVector(camUp, vSpan);
 
   const dir = new THREE.Vector3()
-    .addScaledVector(camRight, (rng() < 0.5 ? -1 : 1) * (0.65 + rng() * 0.55))
-    .addScaledVector(camUp,    -(0.45 + rng() * 0.45))
+    .addScaledVector(camRight, -(0.72 + rng() * 0.35))
+    .addScaledVector(camUp,    -(0.42 + rng() * 0.35))
     .addScaledVector(camBack,  (rng() - 0.5) * 0.35)
     .normalize();
 
@@ -455,7 +470,7 @@ function updateShootingStars(dt) {
   shootTimer += dt;
   if (!document.hidden && shootTimer >= nextShootDelay) {
     shootTimer     = 0;
-    nextShootDelay = 0.8 + Math.random() * 1.2;
+    nextShootDelay = 0.18 + Math.random() * 0.28;
     spawnShootingStar();
   }
 
@@ -620,7 +635,7 @@ async function loadStars() {
 }
 
 // ── CAMERA FLY-TO & RESET ────────────────────
-function flyTo(targetVec3, cameraPosVec3) {
+function flyTo(targetVec3, cameraPosVec3, duration = 1.1) {
   controls.autoRotate = false;
   flyAnim = {
     startTarget: controls.target.clone(),
@@ -628,22 +643,23 @@ function flyTo(targetVec3, cameraPosVec3) {
     startCam:    camera.position.clone(),
     endCam:      cameraPosVec3.clone(),
     elapsed:     0,
-    duration:    1.1
+    duration
   };
 }
 
-function flyToStar(entry) {
+function flyToStar(entry, duration = 1.1) {
   const starPos = entry.group.position;
   const dir     = starPos.clone().normalize();
   const camPos  = starPos.clone().addScaledVector(dir, 5.2).add(new THREE.Vector3(0, 1.1, 0));
-  flyTo(starPos, camPos);
+  flyTo(starPos, camPos, duration);
 }
 
 function resetView() {
+  stopTour();
   pinnedEntry = null;
   flyTo(DEFAULT_TARGET, getDefaultCameraPos());
   setTimeout(() => {
-    if (!flyAnim && !pinnedEntry) controls.autoRotate = true;
+    if (!flyAnim && !pinnedEntry && !tourActive) controls.autoRotate = true;
   }, 1150);
 }
 
@@ -769,12 +785,19 @@ function getStarUrl(id) {
 
 // ── MODAL ────────────────────────────────────
 function openModal(star) {
+  stopTour();
   currentModalStar = star;
   lastSearchedId   = star.id;
 
+  const fromName = star.from || 'محبّ';
+  const toName   = star.to || star.owner || '—';
+
   document.getElementById('modal-star-name').textContent = star.name;
   document.getElementById('modal-id').textContent        = `#${star.id}`;
-  document.getElementById('modal-owner').textContent     = star.owner;
+  document.getElementById('modal-from').textContent      = fromName;
+  document.getElementById('modal-to').textContent        = toName;
+  document.getElementById('modal-occasion').textContent  = star.occasion || 'ذكرى خاصة';
+  document.getElementById('modal-date').textContent      = star.date || '—';
   document.getElementById('modal-message').textContent   = star.message;
 
   const badge = document.getElementById('modal-tier-badge');
@@ -789,19 +812,287 @@ function openModal(star) {
   starModal.style.display = 'flex';
 }
 
+// ── INSTAGRAM STORY CARD GENERATOR (1080×1920) ─
+function drawRoundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function wrapArabicText(ctx, text, maxWidth) {
+  const words = String(text || '').split(/\s+/);
+  const lines = [];
+  let current = '';
+
+  for (const word of words) {
+    const test = current ? `${current} ${word}` : word;
+    if (ctx.measureText(test).width > maxWidth && current) {
+      lines.push(current);
+      current = word;
+    } else {
+      current = test;
+    }
+  }
+  if (current) lines.push(current);
+  return lines.slice(0, 5);
+}
+
+async function downloadStoryCard(star) {
+  if (!star) return;
+  if (document.fonts && document.fonts.ready) {
+    await document.fonts.ready;
+  }
+
+  const W = 1080;
+  const H = 1920;
+  const sCanvas = document.createElement('canvas');
+  sCanvas.width  = W;
+  sCanvas.height = H;
+  const ctx = sCanvas.getContext('2d');
+
+  // 1. Deep space background gradient
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0.0, '#03050c');
+  bg.addColorStop(0.45, '#091129');
+  bg.addColorStop(1.0, '#040714');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Soft nebula glows
+  const neb1 = ctx.createRadialGradient(240, 420, 10, 240, 420, 460);
+  neb1.addColorStop(0, 'rgba(188, 19, 254, 0.16)');
+  neb1.addColorStop(1, 'rgba(188, 19, 254, 0)');
+  ctx.fillStyle = neb1;
+  ctx.fillRect(0, 0, W, H);
+
+  const neb2 = ctx.createRadialGradient(840, 1340, 10, 840, 1340, 480);
+  neb2.addColorStop(0, 'rgba(0, 243, 255, 0.14)');
+  neb2.addColorStop(1, 'rgba(0, 243, 255, 0)');
+  ctx.fillStyle = neb2;
+  ctx.fillRect(0, 0, W, H);
+
+  // Seeded starfield
+  const rng = mulberry32(star.id * 997 + 17);
+  for (let i = 0; i < 260; i++) {
+    const sx = rng() * W;
+    const sy = rng() * H;
+    const sr = rng() * 2.1 + 0.5;
+    const sa = rng() * 0.65 + 0.2;
+    ctx.fillStyle = `rgba(235, 244, 255, ${sa})`;
+    ctx.beginPath();
+    ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const accent = TIER_COLORS[star.tier] || '#eef5ff';
+
+  // 2. Top brand header
+  ctx.direction = 'rtl';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#00f3ff';
+  ctx.font = '700 34px Cairo, sans-serif';
+  ctx.fillText('✦ خريطة نجوم الذكريات ✦', W / 2, 130);
+
+  // 3. Radiant star illustration at upper center
+  const starCx = W / 2;
+  const starCy = 415;
+
+  const halo = ctx.createRadialGradient(starCx, starCy, 0, starCx, starCy, 230);
+  halo.addColorStop(0.0, 'rgba(255, 255, 255, 0.95)');
+  halo.addColorStop(0.18, star.tier === 'legendary' ? 'rgba(255, 225, 168, 0.55)' : star.tier === 'blue_giant' ? 'rgba(158, 197, 255, 0.55)' : 'rgba(238, 245, 255, 0.5)');
+  halo.addColorStop(0.55, 'rgba(120, 170, 255, 0.12)');
+  halo.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(starCx, starCy, 230, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 4-point diffraction spikes
+  ctx.save();
+  ctx.translate(starCx, starCy);
+  for (let i = 0; i < 2; i++) {
+    ctx.rotate(Math.PI / 2);
+    const sg = ctx.createLinearGradient(-190, 0, 190, 0);
+    sg.addColorStop(0, 'rgba(255,255,255,0)');
+    sg.addColorStop(0.5, 'rgba(255,255,255,0.9)');
+    sg.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sg;
+    ctx.beginPath();
+    ctx.moveTo(-190, 0);
+    ctx.quadraticCurveTo(0, -6, 190, 0);
+    ctx.quadraticCurveTo(0, 6, -190, 0);
+    ctx.fill();
+  }
+  if (star.tier === 'legendary') {
+    ctx.rotate(0.4);
+    ctx.strokeStyle = 'rgba(255, 217, 142, 0.55)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 118, 42, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(starCx, starCy, 24, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 4. Star Name & Occasion / Tier Badge
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '800 78px Cairo, sans-serif';
+  ctx.fillText(star.name, W / 2, 705);
+
+  const badgeText = `${TIER_NAMES[star.tier] || star.tier}  •  ${star.occasion || 'ذكرى خاصة'}`;
+  ctx.font = '600 30px Cairo, sans-serif';
+  const badgeW = Math.min(820, ctx.measureText(badgeText).width + 72);
+  drawRoundRect(ctx, (W - badgeW) / 2, 742, badgeW, 60, 30);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+  ctx.fill();
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = accent;
+  ctx.fillText(badgeText, W / 2, 783);
+
+  // 5. Frosted glass memory card
+  const cardX = 88;
+  const cardY = 855;
+  const cardW = W - 176;
+  const cardH = 540;
+
+  drawRoundRect(ctx, cardX, cardY, cardW, cardH, 36);
+  ctx.fillStyle = 'rgba(10, 16, 36, 0.84)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(0, 243, 255, 0.28)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  const fromName = star.from || 'محبّ';
+  const toName   = star.to || star.owner || '—';
+  const memDate  = star.date || '—';
+
+  ctx.textAlign = 'right';
+  const rightX  = cardX + cardW - 56;
+  const leftX   = cardX + 56;
+
+  const rows = [
+    ['من', fromName],
+    ['إلى', toName],
+    ['تاريخ الذكرى', memDate]
+  ];
+  let rowY = cardY + 86;
+  for (const [label, val] of rows) {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.52)';
+    ctx.font = '600 30px Cairo, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(label, rightX, rowY);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 34px Cairo, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(val, leftX, rowY);
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(leftX, rowY + 24);
+    ctx.lineTo(rightX, rowY + 24);
+    ctx.stroke();
+
+    rowY += 86;
+  }
+
+  // Message centered inside card
+  ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(235, 245, 255, 0.92)';
+  ctx.font = '600 35px Cairo, sans-serif';
+  const msgLines = wrapArabicText(ctx, `« ${star.message} »`, cardW - 110);
+  let msgY = cardY + 375;
+  for (const line of msgLines) {
+    ctx.fillText(line, W / 2, msgY);
+    msgY += 50;
+  }
+
+  // 6. High-res QR Code at bottom
+  if (typeof window.qrcode === 'function') {
+    const qr = window.qrcode(0, 'M');
+    qr.addData(getStarUrl(star.id));
+    qr.make();
+
+    const qSize  = 240;
+    const qBox   = 276;
+    const qX     = (W - qBox) / 2;
+    const qY     = 1465;
+
+    drawRoundRect(ctx, qX, qY, qBox, qBox, 26);
+    ctx.fillStyle = 'rgba(10, 16, 36, 0.9)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    const count = qr.getModuleCount();
+    const quiet = 2;
+    const cell  = qSize / (count + quiet * 2);
+    const ox    = (W - qSize) / 2;
+    const oy    = qY + (qBox - qSize) / 2;
+
+    ctx.fillStyle = '#ffffff';
+    for (let r = 0; r < count; r++) {
+      for (let c = 0; c < count; c++) {
+        if (qr.isDark(r, c)) {
+          ctx.fillRect(
+            Math.floor(ox + (c + quiet) * cell),
+            Math.floor(oy + (r + quiet) * cell),
+            Math.ceil(cell),
+            Math.ceil(cell)
+          );
+        }
+      }
+    }
+  }
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+  ctx.font = '600 28px Cairo, sans-serif';
+  ctx.fillText('امسح الرمز لاستكشاف هذه النجمة في السماء', W / 2, 1805);
+
+  sCanvas.toBlob(blob => {
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const a   = document.createElement('a');
+    a.href     = url;
+    a.download = `star-memory-${star.id}.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    showToast('✓ تم تحميل بطاقة الستوري!');
+  }, 'image/png');
+}
+
+downloadStoryBtn.addEventListener('click', () => {
+  if (currentModalStar) downloadStoryCard(currentModalStar);
+});
+
 shareWhatsapp.addEventListener('click', () => {
   if (!currentModalStar) return;
   const url  = getStarUrl(currentModalStar.id);
-  const text = `✦ Star Gift Map: ${currentModalStar.name} — ${url}`;
+  const text = `✦ خريطة نجوم الذكريات: ${currentModalStar.name} — ${url}`;
   window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
 });
 
-shareInstagram.addEventListener('click', () => {
-  if (currentModalStar) copyText(getStarUrl(currentModalStar.id));
-});
-
 copyStarLink.addEventListener('click', () => {
-  if (currentModalStar) copyText(getStarUrl(currentModalStar.id));
+  if (currentModalStar) copyText(getStarUrl(currentModalStar.id), '✓ تم نسخ رابط النجمة!');
 });
 
 modalClose.addEventListener('click', () => { starModal.style.display = 'none'; });
@@ -829,6 +1120,7 @@ function doSearch() {
   const q = searchInput.value.trim();
   if (!q) return;
   searchInput.blur();
+  stopTour();
 
   let found = null;
   const num = Number.parseInt(q, 10);
@@ -876,28 +1168,122 @@ function showNotify(msg, isError) {
   }, 3000);
 }
 
-// ── URL PARAMS ───────────────────────────────
+// ── CINEMATIC GIFT OPENING (?id=X) ───────────
+function showGiftCover(entry) {
+  pendingGiftEntry = entry;
+  const star       = entry.star;
+  const fromName   = star.from || 'محبّ';
+  const toName     = star.to || star.owner || '—';
+
+  const iconEl = document.getElementById('gift-cover-icon');
+  iconEl.style.color = TIER_COLORS[star.tier] || '#ffe1a8';
+  iconEl.textContent = star.tier === 'legendary' ? '★' : star.tier === 'blue_giant' ? '◆' : '✦';
+
+  document.getElementById('gift-cover-name').textContent     = star.name;
+  document.getElementById('gift-cover-meta').textContent     = `مُهداة من ${fromName} إلى ${toName}`;
+  document.getElementById('gift-cover-occasion').textContent = `${star.occasion || 'ذكرى خاصة'}  •  ${star.date || ''}`;
+
+  giftCover.style.display = 'flex';
+}
+
+openGiftBtn.addEventListener('click', () => {
+  const entry = pendingGiftEntry;
+  pendingGiftEntry = null;
+  giftCover.style.display = 'none';
+  localStorage.setItem('sgm_welcomed', '1');
+
+  if (!entry) return;
+  unlockAudio();
+  playClick();
+  if (!ambientActive && !userMutedAudio) {
+    startAmbientAudio();
+  }
+
+  pinnedEntry    = entry;
+  lastSearchedId = entry.star.id;
+  flyToStar(entry, 1.5);
+  showNotify(`✦ ${entry.star.name}`, false);
+  setTimeout(() => openModal(entry.star), 1450);
+});
+
+function getDeepLinkEntry() {
+  const params = new URLSearchParams(location.search);
+  const id     = Number.parseInt(params.get('id'), 10);
+  if (Number.isNaN(id)) return null;
+  return starEntries.find(e => e.star.id === id) || null;
+}
+
 function handleURLParams() {
   if (urlParamsHandled || !starsData.length) return;
   urlParamsHandled = true;
 
-  const params = new URLSearchParams(location.search);
-  const id     = Number.parseInt(params.get('id'), 10);
-  if (!Number.isNaN(id)) {
-    const entry = starEntries.find(e => e.star.id === id);
-    if (entry) {
-      pinnedEntry = entry;
-      flyToStar(entry);
-      setTimeout(() => openModal(entry.star), 900);
-    }
+  const entry = getDeepLinkEntry();
+  if (entry) {
+    showGiftCover(entry);
   }
 }
 
-// ── AUDIO ────────────────────────────────────
+// ── CINEMATIC TOUR MODE ──────────────────────
+function advanceTour() {
+  if (!tourActive || !starEntries.length) return;
+  const entry = starEntries[tourIndex % starEntries.length];
+  tourIndex   = (tourIndex + 1) % starEntries.length;
+
+  pinnedEntry    = entry;
+  lastSearchedId = entry.star.id;
+  flyToStar(entry, 2.2);
+  showNotify(`✦ ${entry.star.name}`, false);
+
+  tourTimer = setTimeout(advanceTour, 6000);
+}
+
+function startTour() {
+  if (!starEntries.length) return;
+  tourActive = true;
+  starModal.style.display = 'none';
+  qrModal.style.display   = 'none';
+
+  if (pinnedEntry) {
+    const idx = starEntries.findIndex(e => e.star.id === pinnedEntry.star.id);
+    tourIndex = idx >= 0 ? (idx + 1) % starEntries.length : 0;
+  } else {
+    tourIndex = 0;
+  }
+
+  tourBtn.classList.add('active');
+  const lbl = tourBtn.querySelector('.btn-label');
+  if (lbl) lbl.textContent = 'إيقاف';
+
+  advanceTour();
+}
+
+function stopTour() {
+  if (!tourActive) return;
+  tourActive = false;
+  clearTimeout(tourTimer);
+  tourTimer = null;
+
+  tourBtn.classList.remove('active');
+  const lbl = tourBtn.querySelector('.btn-label');
+  if (lbl) lbl.textContent = 'جولة';
+}
+
+tourBtn.addEventListener('click', () => {
+  unlockAudio();
+  playClick();
+  if (tourActive) stopTour();
+  else startTour();
+});
+
+// ── PROCEDURAL COSMIC AUDIO ──────────────────
 function unlockAudio() {
-  if (audioUnlocked || typeof window.AudioContext !== 'function') return;
-  audioUnlocked = true;
-  audioCtx = new window.AudioContext();
+  if (!audioUnlocked && typeof window.AudioContext === 'function') {
+    audioUnlocked = true;
+    audioCtx = new window.AudioContext();
+  }
+  if (audioCtx && audioCtx.state === 'suspended') {
+    audioCtx.resume().catch(() => {});
+  }
 }
 
 function playClick() {
@@ -915,18 +1301,137 @@ function playClick() {
   osc.stop(now + 0.2);
 }
 
+function playSpaceChime() {
+  if (!audioCtx || !ambientActive || document.hidden) return;
+  const notes = [523.25, 587.33, 659.25, 783.99, 987.77];
+  const freq  = notes[Math.floor(Math.random() * notes.length)];
+  const now   = audioCtx.currentTime;
+
+  const osc  = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(freq, now);
+
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.exponentialRampToValueAtTime(0.022, now + 0.35);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 3.2);
+
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start(now);
+  osc.stop(now + 3.3);
+}
+
+function scheduleSpaceChime() {
+  clearTimeout(chimeTimer);
+  if (!ambientActive) return;
+  chimeTimer = setTimeout(() => {
+    playSpaceChime();
+    scheduleSpaceChime();
+  }, 4000 + Math.random() * 3000);
+}
+
+function startAmbientAudio() {
+  unlockAudio();
+  if (!audioCtx || ambientActive) return;
+
+  ambientActive  = true;
+  userMutedAudio = false;
+  audioBtn.classList.add('active');
+  audioBtn.setAttribute('aria-pressed', 'true');
+
+  const now        = audioCtx.currentTime;
+  const masterGain = audioCtx.createGain();
+  masterGain.gain.setValueAtTime(0.0001, now);
+  masterGain.gain.exponentialRampToValueAtTime(0.06, now + 1.6);
+  masterGain.connect(audioCtx.destination);
+
+  const filter = audioCtx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(480, now);
+  filter.Q.setValueAtTime(0.8, now);
+  filter.connect(masterGain);
+
+  // Slow LFO modulating filter warmth
+  const lfo     = audioCtx.createOscillator();
+  const lfoGain = audioCtx.createGain();
+  lfo.type = 'sine';
+  lfo.frequency.setValueAtTime(0.07, now);
+  lfoGain.gain.setValueAtTime(140, now);
+  lfo.connect(lfoGain);
+  lfoGain.connect(filter.frequency);
+  lfo.start(now);
+
+  // Calm Cmaj9 space pad (130.81, 196.00, 246.94, 293.66 Hz)
+  const padSpecs = [
+    { freq: 130.81, type: 'sine',     detune: -4 },
+    { freq: 196.00, type: 'triangle', detune:  3 },
+    { freq: 246.94, type: 'sine',     detune: -3 },
+    { freq: 293.66, type: 'sine',     detune:  5 }
+  ];
+  const oscs = padSpecs.map(spec => {
+    const osc = audioCtx.createOscillator();
+    osc.type = spec.type;
+    osc.frequency.setValueAtTime(spec.freq, now);
+    osc.detune.setValueAtTime(spec.detune, now);
+    osc.connect(filter);
+    osc.start(now);
+    return osc;
+  });
+
+  ambientNodes = { masterGain, filter, lfo, oscs };
+  scheduleSpaceChime();
+}
+
+function stopAmbientAudio() {
+  ambientActive  = false;
+  userMutedAudio = true;
+  clearTimeout(chimeTimer);
+  chimeTimer = null;
+
+  audioBtn.classList.remove('active');
+  audioBtn.setAttribute('aria-pressed', 'false');
+
+  if (!ambientNodes || !audioCtx) return;
+  const nodes = ambientNodes;
+  ambientNodes = null;
+
+  const now = audioCtx.currentTime;
+  nodes.masterGain.gain.cancelScheduledValues(now);
+  nodes.masterGain.gain.setValueAtTime(Math.max(nodes.masterGain.gain.value, 0.0001), now);
+  nodes.masterGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.55);
+
+  setTimeout(() => {
+    try {
+      nodes.lfo.stop();
+      nodes.oscs.forEach(o => o.stop());
+      nodes.masterGain.disconnect();
+    } catch {
+      // Ignore already stopped oscillators
+    }
+  }, 650);
+}
+
+function toggleAmbientAudio() {
+  if (ambientActive) stopAmbientAudio();
+  else startAmbientAudio();
+}
+
+audioBtn.addEventListener('click', toggleAmbientAudio);
+
 // ── COPY ─────────────────────────────────────
-async function copyText(text) {
+async function copyText(text, toastMsg = '✓ تم النسخ!') {
   try {
     await navigator.clipboard.writeText(text);
-    showToast();
+    showToast(toastMsg);
   } catch (err) {
     console.error('Clipboard copy failed:', err);
   }
 }
 
-function showToast() {
+function showToast(msg = '✓ تم النسخ!') {
   clearTimeout(toastTimeout);
+  copyToast.textContent = msg;
   copyToast.classList.add('show');
   toastTimeout = setTimeout(() => {
     copyToast.classList.remove('show');
@@ -1013,6 +1518,10 @@ function animate() {
 
 // ── INIT ─────────────────────────────────────
 function checkWelcome() {
+  if (getDeepLinkEntry()) {
+    handleURLParams();
+    return;
+  }
   if (!localStorage.getItem('sgm_welcomed')) {
     welcomeScreen.style.display = 'flex';
   } else {
@@ -1034,14 +1543,15 @@ async function initApp() {
   const [moon] = await Promise.all([createMoon(), loadStars()]);
   moonGroup = moon;
 
-  // Prime camera basis and spawn 2 initial meteors so the night sky is active right away
+  // Prime camera basis and spawn 6 initial meteors so the night sky is active right away
   controls.update();
   camera.updateMatrixWorld();
   camRight.setFromMatrixColumn(camera.matrixWorld, 0).normalize();
   camUp.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
   camBack.subVectors(camera.position, controls.target).normalize();
-  spawnShootingStar();
-  spawnShootingStar();
+  for (let i = 0; i < 6; i++) {
+    spawnShootingStar();
+  }
 
   animate();
 
