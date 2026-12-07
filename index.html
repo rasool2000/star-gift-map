@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Star Gift Map — خريطة النجوم</title>
   <meta name="description" content="Star Gift Map — خريطة نجوم تفاعلية فضائية ثلاثية الأبعاد. كل نجمة هدية مدفوعة لها صاحبها ورسالته الخاصة." />
   <meta property="og:title" content="Star Gift Map — خريطة النجوم" />
@@ -60,20 +60,20 @@
         <span id="star-count" class="counter-value">0</span>
       </div>
     </div>
-    <div class="hud-right">
-      <div class="search-wrapper">
-        <input id="search-input" type="text" placeholder="ابحث عن نجمة أو ID..." autocomplete="off" />
-        <button id="scan-btn" type="button" class="btn-hud" title="SCAN">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          SCAN
-        </button>
-      </div>
+    <div class="hud-actions">
       <button id="reset-view-btn" type="button" class="btn-hud btn-icon" title="العودة للقمر" aria-label="العودة للقمر">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2m-4.93-7.07-1.41 1.41M6.34 17.66l-1.41 1.41m0-14.14 1.41 1.41m11.32 11.32 1.41 1.41"/></svg>
       </button>
       <button id="qr-btn" type="button" class="btn-hud btn-qr" title="QR Code">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="3" height="3"/><rect x="18" y="14" width="3" height="3"/><rect x="14" y="18" width="3" height="3"/><rect x="18" y="18" width="3" height="3"/></svg>
         QR
+      </button>
+    </div>
+    <div class="search-wrapper">
+      <input id="search-input" type="text" enterkeyhint="search" placeholder="ابحث عن نجمة أو ID..." autocomplete="off" />
+      <button id="scan-btn" type="button" class="btn-hud btn-scan" title="SCAN">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        SCAN
       </button>
     </div>
   </header>
@@ -84,7 +84,10 @@
   <!-- 3D WebGL Scene & Projected Labels -->
   <canvas id="scene-canvas" aria-label="خريطة النجوم ثلاثية الأبعاد"></canvas>
   <div id="labels-layer" aria-hidden="true"></div>
-  <div class="controls-hint" id="controls-hint">اسحب للدوران • التمرير للتقريب • انقر على أي نجمة</div>
+  <div class="controls-hint" id="controls-hint">
+    <span class="hint-desktop">اسحب للدوران • التمرير للتقريب • انقر على أي نجمة</span>
+    <span class="hint-mobile">اسحب للدوران • قرّب بأصبعين • انقر على نجمة</span>
+  </div>
 
   <!-- Star Modal -->
   <div id="star-modal" class="modal-overlay" role="dialog" aria-modal="true" style="display:none;">

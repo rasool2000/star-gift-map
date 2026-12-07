@@ -12,8 +12,12 @@ import { OutputPass }       from 'three/addons/postprocessing/OutputPass.js';
 // ── CONFIG ───────────────────────────────────
 const MOON_RADIUS        = 4.2;
 const DEFAULT_TARGET     = new THREE.Vector3(0, 0, 0);
-const DEFAULT_CAMERA_POS = new THREE.Vector3(0, 4.5, 24);
 const MAX_SHOOTING_STARS = 8;
+
+function getDefaultCameraPos() {
+  const isPortraitPhone = window.innerWidth < window.innerHeight && window.innerWidth <= 680;
+  return new THREE.Vector3(0, 4.5, isPortraitPhone ? 30 : 24);
+}
 
 const TIER_NAMES  = { standard: 'Standard', blue_giant: 'Blue Giant', legendary: 'Legendary' };
 const TIER_COLORS = { standard: '#eef5ff',  blue_giant: '#9ec5ff',    legendary: '#ffe1a8'   };
@@ -73,7 +77,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x03050c);
 
 const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 400);
-camera.position.copy(DEFAULT_CAMERA_POS);
+camera.position.copy(getDefaultCameraPos());
 
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
@@ -575,8 +579,9 @@ function createGiftStars() {
       group.add(ring);
     }
 
-    // Invisible hit sphere for easy raycasting
-    const hitGeo  = new THREE.SphereGeometry(0.75, 12, 12);
+    // Invisible hit sphere for easy raycasting (larger on touch devices)
+    const hitRadius = window.matchMedia('(pointer: coarse)').matches ? 1.05 : 0.75;
+    const hitGeo    = new THREE.SphereGeometry(hitRadius, 12, 12);
     const hitMat  = new THREE.MeshBasicMaterial({ visible: false });
     const hitMesh = new THREE.Mesh(hitGeo, hitMat);
     hitMesh.userData.star = star;
@@ -636,7 +641,7 @@ function flyToStar(entry) {
 
 function resetView() {
   pinnedEntry = null;
-  flyTo(DEFAULT_TARGET, DEFAULT_CAMERA_POS);
+  flyTo(DEFAULT_TARGET, getDefaultCameraPos());
   setTimeout(() => {
     if (!flyAnim && !pinnedEntry) controls.autoRotate = true;
   }, 1150);
@@ -667,7 +672,10 @@ function updateProjectedLabels() {
       continue;
     }
 
-    const x = (projVec.x * 0.5 + 0.5) * w;
+    let x = (projVec.x * 0.5 + 0.5) * w;
+    if (w > 220) {
+      x = Math.min(Math.max(x, 95), w - 95);
+    }
     const y = (-projVec.y * 0.5 + 0.5) * h;
 
     entry.labelEl.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -125%)`;
@@ -820,6 +828,7 @@ qrModal.addEventListener('click', e => {
 function doSearch() {
   const q = searchInput.value.trim();
   if (!q) return;
+  searchInput.blur();
 
   let found = null;
   const num = Number.parseInt(q, 10);
