@@ -90,7 +90,7 @@ renderer.toneMappingExposure = 1.15;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x03050c);
 
-const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 400);
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 500);
 camera.position.copy(getDefaultCameraPos());
 
 const composer = new EffectComposer(renderer);
@@ -124,6 +124,7 @@ const pointerNDC = new THREE.Vector2();
 const projVec    = new THREE.Vector3();
 
 let moonGroup       = null;
+let milkyWayMesh    = null;
 let sunLight        = null;
 let moonCorona      = null;
 let starHitMeshes   = [];
@@ -355,30 +356,63 @@ function createStarfield() {
   scene.add(new THREE.Points(geo, mat));
 }
 
-function createNebulaClouds() {
-  const specs = [
-    { pos: [-52,  26, -82], scale: 85,  color: 0x3b1278, opacity: 0.18 },
-    { pos: [ 68, -20, -76], scale: 95,  color: 0x074b7a, opacity: 0.17 },
-    { pos: [ 18,  55, -96], scale: 110, color: 0x16245e, opacity: 0.22 },
-    { pos: [-66, -34,  58], scale: 88,  color: 0x45126e, opacity: 0.15 },
-    { pos: [ 58,  28,  66], scale: 92,  color: 0x095c78, opacity: 0.15 },
-    { pos: [ -8, -58, -68], scale: 100, color: 0x10285c, opacity: 0.18 }
-  ];
+async function createMilkyWayBackdrop() {
+  const loader = new THREE.TextureLoader();
+  const tex    = await loader.loadAsync('textures/milky_way.webp');
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
 
-  specs.forEach(spec => {
-    const mat = new THREE.SpriteMaterial({
-      map: glowTexture,
-      color: spec.color,
-      transparent: true,
-      opacity: spec.opacity,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false
-    });
-    const sprite = new THREE.Sprite(mat);
-    sprite.position.set(...spec.pos);
-    sprite.scale.set(spec.scale, spec.scale, 1);
-    scene.add(sprite);
+  const geo = new THREE.PlaneGeometry(1, 1);
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex,
+    color: 0xdbe6ff,
+    transparent: true,
+    opacity: 0.78,
+    depthWrite: false,
+    depthTest: true
   });
+
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.renderOrder    = -10;
+  mesh.frustumCulled  = false;
+  scene.add(mesh);
+  return mesh;
+}
+
+function updateMilkyWayBackdrop(elapsed) {
+  if (!milkyWayMesh) return;
+
+  const D         = 260;
+  const visH      = 2 * D * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
+  const visW      = visH * camera.aspect;
+  const imgAspect = 1080 / 1920;
+
+  let planeW, planeH, baseRoll;
+  if (camera.aspect <= 1.0) {
+    const baseScale = Math.max(visW / imgAspect, visH) * 1.22;
+    planeW   = baseScale * imgAspect;
+    planeH   = baseScale;
+    baseRoll = 0;
+  } else {
+    const baseScale = Math.max(visW, visH) * 1.38;
+    planeW   = baseScale;
+    planeH   = baseScale / imgAspect;
+    baseRoll = -0.35;
+  }
+
+  const breath = 1 + Math.sin(elapsed * 0.22) * 0.015;
+  milkyWayMesh.scale.set(planeW * breath, planeH * breath, 1);
+
+  const offsetX = Math.sin(controls.getAzimuthalAngle()) * visW * 0.06;
+  const offsetY = (controls.getPolarAngle() - Math.PI * 0.5) * visH * 0.06;
+
+  milkyWayMesh.position.copy(camera.position)
+    .addScaledVector(camBack, -D)
+    .addScaledVector(camRight, offsetX)
+    .addScaledVector(camUp, offsetY);
+
+  milkyWayMesh.quaternion.copy(camera.quaternion);
+  milkyWayMesh.rotateZ(baseRoll + Math.sin(elapsed * 0.08) * 0.025);
 }
 
 // ── 3D SHOOTING STARS ────────────────────────
@@ -1500,6 +1534,7 @@ function animate() {
   camUp.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
   camBack.subVectors(camera.position, controls.target).normalize();
 
+  updateMilkyWayBackdrop(elapsed);
   updateShootingStars(dt);
 
   sunDir.set(0, 0, 0)
@@ -1538,10 +1573,14 @@ welcomeBtn.addEventListener('click', () => {
 async function initApp() {
   setupLighting();
   createStarfield();
-  createNebulaClouds();
 
-  const [moon] = await Promise.all([createMoon(), loadStars()]);
-  moonGroup = moon;
+  const [moon, milkyWay] = await Promise.all([
+    createMoon(),
+    createMilkyWayBackdrop(),
+    loadStars()
+  ]);
+  moonGroup    = moon;
+  milkyWayMesh = milkyWay;
 
   // Prime camera basis and spawn 6 initial meteors so the night sky is active right away
   controls.update();
